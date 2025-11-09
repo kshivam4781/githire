@@ -4,7 +4,8 @@ import {
   fetchUserRepositories,
   fetchUserEvents,
   fetchUserPullRequests,
-  fetchAllUserRepositories
+  fetchAllUserRepositories,
+  fetchCommitsDetails
 } from '../services/githubApi'
 import { calculateAllMetrics } from '../utils/metricsCalculator'
 import UserProfile from './UserProfile'
@@ -54,12 +55,39 @@ function GitHubProfile() {
           fetchAllUserRepositories(trimmedUsername, 1, 100).catch(() => [])
         ])
 
+        // Extract commit information from push events
+        const commitInfos = []
+        const pushEvents = events.filter(event => event.type === 'PushEvent')
+        
+        pushEvents.forEach(pushEvent => {
+          if (pushEvent.repo?.name && pushEvent.payload?.commits) {
+            const [owner, repo] = pushEvent.repo.name.split('/')
+            pushEvent.payload.commits.forEach(commit => {
+              if (commit.sha) {
+                commitInfos.push({ owner, repo, sha: commit.sha })
+              }
+            })
+          }
+        })
+
+        // Fetch commit details (limit to 30 commits to avoid rate limits)
+        let commitDetails = []
+        if (commitInfos.length > 0) {
+          try {
+            commitDetails = await fetchCommitsDetails(commitInfos, 30)
+          } catch (commitError) {
+            console.warn('Failed to fetch commit details:', commitError)
+            // Continue without commit details
+          }
+        }
+
         // Calculate metrics from the fetched data
         const calculatedMetrics = calculateAllMetrics(
           {
             events,
             pullRequests,
-            allRepositories: allRepos
+            allRepositories: allRepos,
+            commitDetails
           },
           trimmedUsername
         )

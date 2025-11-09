@@ -34,6 +34,99 @@ function MetricsDisplay({ metrics }) {
           </div>
         </div>
 
+        {/* Lines of Code Metrics */}
+        {push?.totalLinesChanged > 0 && (
+          <div className="metric-card">
+            <div className="metric-header">
+              <span className="metric-icon">📝</span>
+              <h3>Lines of Code</h3>
+            </div>
+            <div className="metric-content">
+              <div className="metric-item">
+                <span className="metric-label">Total Lines Changed:</span>
+                <span className="metric-value highlight">{push?.totalLinesChanged?.toLocaleString() || 0}</span>
+              </div>
+              <div className="metric-item">
+                <span className="metric-label">Lines Added:</span>
+                <span className="metric-value" style={{ color: '#28a745' }}>
+                  +{push?.totalLinesAdded?.toLocaleString() || 0}
+                </span>
+              </div>
+              <div className="metric-item">
+                <span className="metric-label">Lines Deleted:</span>
+                <span className="metric-value" style={{ color: '#dc3545' }}>
+                  -{push?.totalLinesDeleted?.toLocaleString() || 0}
+                </span>
+              </div>
+              <div className="metric-item">
+                <span className="metric-label">Avg per Push:</span>
+                <span className="metric-value">{push?.averageLinesPerPush?.toLocaleString() || 0}</span>
+              </div>
+              <div className="metric-item">
+                <span className="metric-label">Avg per Commit:</span>
+                <span className="metric-value">{push?.averageLinesPerCommit?.toLocaleString() || 0}</span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Technology Usage */}
+        <div className="metric-card highlight-card technology-table-card">
+          <div className="metric-header">
+            <span className="metric-icon">💻</span>
+            <h3>Technologies Used</h3>
+          </div>
+          <div className="metric-content">
+            {push?.topLanguages && push.topLanguages.length > 0 ? (
+              <div className="technology-table-container">
+                <table className="technology-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Technology</th>
+                      <th>Lines of Code</th>
+                      <th>Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {push.topLanguages.map((lang, index) => {
+                      const totalLines = push.totalLinesChanged || 1;
+                      const percentage = ((lang.count / totalLines) * 100).toFixed(1);
+                      return (
+                        <tr key={index}>
+                          <td className="rank-cell">{index + 1}</td>
+                          <td className="tech-name-cell">
+                            <span className="tech-name">{lang.language}</span>
+                          </td>
+                          <td className="lines-cell">
+                            <strong>{lang.count.toLocaleString()}</strong>
+                          </td>
+                          <td className="percentage-cell">
+                            <div className="percentage-bar-container">
+                              <div className="percentage-bar" style={{ width: `${percentage}%` }}></div>
+                              <span className="percentage-text">{percentage}%</span>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="no-data-message">
+                <p>⚠️ No technology data available. This may be because:</p>
+                <ul>
+                  <li>No recent commits were found</li>
+                  <li>Commit details couldn't be fetched (rate limiting)</li>
+                  <li>No repositories with detected languages</li>
+                </ul>
+                <p className="note">Try searching for a user with recent activity.</p>
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Pull Request Metrics */}
         <div className="metric-card">
           <div className="metric-header">

@@ -173,6 +173,60 @@ export async function fetchAllUserRepositories(username, page = 1, perPage = 100
 }
 
 /**
+ * Fetch commit details with stats (additions, deletions, files)
+ * @param {string} owner - Repository owner
+ * @param {string} repo - Repository name
+ * @param {string} sha - Commit SHA
+ * @returns {Promise<Object>} Commit data with stats
+ */
+export async function fetchCommitDetails(owner, repo, sha) {
+  try {
+    const response = await fetch(`${GITHUB_API_BASE}/repos/${owner}/${repo}/commits/${sha}`);
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch commit: ${response.statusText}`);
+    }
+    
+    return await response.json();
+  } catch (error) {
+    throw error;
+  }
+}
+
+/**
+ * Fetch commit details for multiple commits (with rate limiting)
+ * @param {Array} commitInfos - Array of {owner, repo, sha} objects
+ * @param {number} maxCommits - Maximum number of commits to fetch (default: 30)
+ * @returns {Promise<Array>} Array of commit details
+ */
+export async function fetchCommitsDetails(commitInfos, maxCommits = 30) {
+  try {
+    // Limit the number of commits to avoid rate limiting
+    const limitedCommits = commitInfos.slice(0, maxCommits);
+    
+    // Fetch commits in parallel with a small delay to avoid rate limits
+    const commitPromises = limitedCommits.map(async (commitInfo, index) => {
+      // Add small delay to avoid hitting rate limits too quickly
+      if (index > 0 && index % 5 === 0) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      
+      try {
+        return await fetchCommitDetails(commitInfo.owner, commitInfo.repo, commitInfo.sha);
+      } catch (error) {
+        console.warn(`Failed to fetch commit ${commitInfo.sha}:`, error);
+        return null;
+      }
+    });
+    
+    const results = await Promise.all(commitPromises);
+    return results.filter(commit => commit !== null);
+  } catch (error) {
+    throw error;
+  }
+}
+
+/**
  * Fetch user's contributions to repositories (commits in repos they don't own)
  * Note: This requires analyzing events and commits
  * @param {string} username - GitHub username

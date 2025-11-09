@@ -1,13 +1,15 @@
 /**
  * Calculate metrics from GitHub data
  */
+import { detectLanguageFromFile, sortLanguagesByUsage } from './languageDetector';
 
 /**
- * Calculate push/commit metrics from events
+ * Calculate push/commit metrics from events and commit details
  * @param {Array} events - User events
+ * @param {Array} commitDetails - Array of commit details with stats
  * @returns {Object} Push metrics
  */
-export function calculatePushMetrics(events) {
+export function calculatePushMetrics(events, commitDetails = []) {
   const pushEvents = events.filter(event => event.type === 'PushEvent');
   const totalPushes = pushEvents.length;
   const totalCommits = pushEvents.reduce((sum, event) => {
@@ -22,11 +24,100 @@ export function calculatePushMetrics(events) {
     }
   });
 
+  // Calculate lines of code metrics from commit details
+  let totalLinesAdded = 0;
+  let totalLinesDeleted = 0;
+  let totalLinesChanged = 0;
+  const languageUsage = {};
+  const pushMetrics = [];
+
+  // Process commit details to extract LOC and languages
+  commitDetails.forEach(commit => {
+    if (commit.stats) {
+      totalLinesAdded += commit.stats.additions || 0;
+      totalLinesDeleted += commit.stats.deletions || 0;
+      totalLinesChanged += (commit.stats.additions || 0) + (commit.stats.deletions || 0);
+    }
+
+    // Extract languages from files changed
+    if (commit.files && Array.isArray(commit.files)) {
+      commit.files.forEach(file => {
+        const filename = file.filename;
+        if (filename) {
+          const language = detectLanguageFromFile(filename);
+          if (language) {
+            const linesChanged = (file.additions || 0) + (file.deletions || 0);
+            languageUsage[language] = (languageUsage[language] || 0) + linesChanged;
+          }
+        }
+      });
+    }
+  });
+
+  // Create push-level metrics
+  pushEvents.forEach((pushEvent, index) => {
+    const commits = pushEvent.payload?.commits || [];
+    let pushLinesAdded = 0;
+    let pushLinesDeleted = 0;
+    const pushLanguages = {};
+
+    commits.forEach(commit => {
+      // Find matching commit detail
+      const commitDetail = commitDetails.find(cd => 
+        cd.sha === commit.sha || cd.commit?.message === commit.message
+      );
+
+      if (commitDetail) {
+        if (commitDetail.stats) {
+          pushLinesAdded += commitDetail.stats.additions || 0;
+          pushLinesDeleted += commitDetail.stats.deletions || 0;
+        }
+
+        if (commitDetail.files) {
+          commitDetail.files.forEach(file => {
+            const filename = file.filename;
+            if (filename) {
+              const language = detectLanguageFromFile(filename);
+              if (language) {
+                const linesChanged = (file.additions || 0) + (file.deletions || 0);
+                pushLanguages[language] = (pushLanguages[language] || 0) + linesChanged;
+              }
+            }
+          });
+        }
+      }
+    });
+
+    pushMetrics.push({
+      repo: pushEvent.repo?.name || 'Unknown',
+      timestamp: pushEvent.created_at,
+      commits: commits.length,
+      linesAdded: pushLinesAdded,
+      linesDeleted: pushLinesDeleted,
+      linesChanged: pushLinesAdded + pushLinesDeleted,
+      languages: pushLanguages
+    });
+  });
+
+  // Sort languages by usage
+  const topLanguages = sortLanguagesByUsage(languageUsage);
+
   return {
     totalPushes,
     totalCommits,
     uniqueReposPushed: pushedRepos.size,
-    pushEvents
+    pushEvents,
+    // Lines of code metrics
+    totalLinesAdded,
+    totalLinesDeleted,
+    totalLinesChanged,
+    averageLinesPerPush: totalPushes > 0 ? Math.round(totalLinesChanged / totalPushes) : 0,
+    averageLinesPerCommit: totalCommits > 0 ? Math.round(totalLinesChanged / totalCommits) : 0,
+    // Technology usage
+    languagesUsed: languageUsage,
+    topLanguages: topLanguages.slice(0, 10), // Top 10 languages
+    // Per-push metrics
+    pushMetrics
   };
 }
 
@@ -159,10 +250,11 @@ export function calculateAllMetrics(data, username) {
   const {
     events = [],
     pullRequests = [],
-    allRepositories = []
+    allRepositories = [],
+    commitDetails = []
   } = data;
 
-  const pushMetrics = calculatePushMetrics(events);
+  const pushMetrics = calculatePushMetrics(events, commitDetails);
   const prMetrics = calculatePRMetrics(pullRequests, username);
   const forkMetrics = calculateForkMetrics(allRepositories);
   const contributionMetrics = calculateContributionMetrics(events, username);
